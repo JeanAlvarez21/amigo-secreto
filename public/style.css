@@ -188,6 +188,28 @@ button:active {
     box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
 }
 
+.badge-new {
+    display: inline-block;
+    background: var(--gold);
+    color: #4a3b00;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 50px;
+    margin-left: 4px;
+    white-space: nowrap;
+}
+
+.draw-notice {
+    background: #fff8e1;
+    border-left: 4px solid var(--gold);
+    color: #4a3b00;
+    font-size: 0.85rem;
+    padding: 10px 12px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+}
+
 .list-item .remove-btn {
     color: #ff4757;
     background: none;

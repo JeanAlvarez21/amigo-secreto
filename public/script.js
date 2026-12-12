@@ -1,6 +1,21 @@
 document.addEventListener('DOMContentLoaded', () => {
-    // State
+    // --- CONFIG ---
+    // Dominio público para compartir. Las URLs propias de cada despliegue de Vercel
+    // (amigo-secreto11-xxxx-....vercel.app) piden iniciar sesión, así que en Vercel
+    // los links siempre apuntan al dominio de producción. En local se usa el actual.
+    // (Va arriba del todo: si se declara más abajo, al recargar con un sorteo guardado
+    // se usa antes de existir y rompe el resto de la página.)
+    const PUBLIC_ORIGIN = 'https://amigo-secreto11.vercel.app';
+    function getShareOrigin() {
+        return window.location.hostname.endsWith('.vercel.app')
+            ? PUBLIC_ORIGIN
+            : window.location.origin;
+    }
+
+    // --- STATE ---
     let participants = [];
+    let matches = null;         // [{ giver, receiver }] o null si aún no hay sorteo
+    let changed = new Set();    // Personas cuyo link cambió y hay que (re)enviar
     const urlParams = new URLSearchParams(window.location.search);
     const token = urlParams.get('token');
 
@@ -14,23 +29,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const drawBtn = document.getElementById('draw-btn');
     const resultsArea = document.getElementById('results-area');
     const linksList = document.getElementById('links-list');
+    const drawNotice = document.getElementById('draw-notice');
 
-    // Init Logic
-    // Init Logic
-    loadState(); // Restore state from localStorage
+    // --- INIT ---
+    loadState(); // Restaurar desde localStorage
 
     if (token) {
         initRevealMode(token);
     } else {
-        // If we have matches saved, show them directly
-        const savedMatches = localStorage.getItem('as_matches');
-        if (savedMatches) {
-            setupView.classList.remove('hidden'); // Ensure setup is visible as base
-            initSetupMode(); // Initialize listeners
-            displayLinks(JSON.parse(savedMatches)); // Jump to results
-        } else {
-            initSetupMode();
-        }
+        initSetupMode();
+        // Si la lista se editó con una versión anterior de la app (sin actualizar el
+        // sorteo), se ajusta el sorteo guardado a la lista actual.
+        reconcileDraw();
+        saveState();
+        renderParticipants();
+        updateDrawButton();
+        renderResults();
     }
 
     // --- SETUP MODE FUNCTIONS ---
@@ -51,10 +65,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         participants.push(name);
-        saveState(); // Save to local storage
+        if (matches) insertIntoDraw(name); // Ya hubo sorteo: se mete sin re-sortear a todos
+
+        saveState();
         renderParticipants();
         nameInput.value = '';
         updateDrawButton();
+        renderResults();
     }
 
     function renderParticipants() {
@@ -62,38 +79,131 @@ document.addEventListener('DOMContentLoaded', () => {
         participants.forEach((name, index) => {
             const li = document.createElement('li');
             li.className = 'list-item';
-            li.innerHTML = `
-                <span> 🎅 ${name}</span>
-                <button class="remove-btn" onclick="removeParticipant(${index})">&times;</button>
-            `;
+
+            const label = document.createElement('span');
+            label.textContent = ` 🎅 ${name}`;
+
+            const removeBtn = document.createElement('button');
+            removeBtn.className = 'remove-btn';
+            removeBtn.title = `Quitar a ${name}`;
+            removeBtn.innerHTML = '&times;';
+            removeBtn.addEventListener('click', () => removeParticipant(index));
+
+            li.append(label, removeBtn);
             participantsList.appendChild(li);
         });
     }
 
-    window.removeParticipant = (index) => {
+    function removeParticipant(index) {
+        const name = participants[index];
+
+        if (matches && participants.length - 1 < 3) {
+            const ok = confirm('Con menos de 3 personas no se puede mantener el sorteo: se borrarán los links generados. ¿Continuar?');
+            if (!ok) return;
+        }
+
         participants.splice(index, 1);
-        saveState(); // Save to local storage
+        if (matches) {
+            if (participants.length < 3) clearDraw();
+            else removeFromDraw(name);
+        }
+
+        saveState();
         renderParticipants();
         updateDrawButton();
-    };
+        renderResults();
+    }
 
     function updateDrawButton() {
+        drawBtn.classList.remove('hidden');
         drawBtn.disabled = participants.length < 3;
+        drawBtn.textContent = matches ? '🎲 Volver a sortear a todos' : '🎲 Realizar Sorteo';
+    }
+
+    // --- AJUSTES DEL SORTEO SIN RE-SORTEAR A TODOS ---
+    // Se mete a la persona nueva en una pareja al azar: A→B pasa a A→Nuevo→B.
+    // Solo cambian 2 links: el de A y el de la persona nueva.
+    function insertIntoDraw(name) {
+        const pair = matches[Math.floor(Math.random() * matches.length)];
+        const receiver = pair.receiver;
+        pair.receiver = name;
+        matches.push({ giver: name, receiver });
+        changed.add(pair.giver);
+        changed.add(name);
+    }
+
+    // Se saca a la persona X: quien le regalaba a X (W) pasa a regalarle a quien
+    // X le regalaba (Y). Solo cambia el link de W.
+    function removeFromDraw(name) {
+        const out = matches.find(m => m.giver === name);      // X → Y
+        const into = matches.find(m => m.receiver === name);  // W → X
+        matches = matches.filter(m => m.giver !== name);
+        changed.delete(name);
+        if (!out || !into) return;
+
+        if (into.giver !== out.receiver) {
+            into.receiver = out.receiver;
+            changed.add(into.giver);
+        } else {
+            // W y X se regalaban entre sí: W quedaría regalándose a sí mismo.
+            // Se mete a W en otra pareja al azar: A→B pasa a A→W→B.
+            const w = into.giver;
+            const others = matches.filter(m => m.giver !== w);
+            const pair = others[Math.floor(Math.random() * others.length)];
+            into.receiver = pair.receiver;
+            pair.receiver = w;
+            changed.add(pair.giver);
+            changed.add(w);
+        }
+    }
+
+    // Ajusta el sorteo guardado a la lista actual de participantes
+    function reconcileDraw() {
+        if (!matches) return;
+        if (participants.length < 3) {
+            clearDraw();
+            return;
+        }
+        const givers = matches.map(m => m.giver);
+        givers.filter(g => !participants.includes(g)).forEach(removeFromDraw);
+        participants.filter(p => !givers.includes(p)).forEach(insertIntoDraw);
+
+        if (!isValidDraw()) clearDraw(); // Datos corruptos: mejor volver a sortear
+    }
+
+    // Cada participante da y recibe exactamente una vez, y nadie se regala a sí mismo
+    function isValidDraw() {
+        if (!matches || matches.length !== participants.length) return false;
+        const givers = new Set(matches.map(m => m.giver));
+        const receivers = new Set(matches.map(m => m.receiver));
+        return participants.every(p => givers.has(p) && receivers.has(p))
+            && matches.every(m => m.giver !== m.receiver);
+    }
+
+    function clearDraw() {
+        matches = null;
+        changed.clear();
     }
 
     function performDraw() {
         if (participants.length < 3) return;
 
+        const hadDraw = Boolean(matches);
+        if (hadDraw) {
+            const ok = confirm('Esto vuelve a sortear a TODOS y cambia todos los links. Los links que ya enviaste mostrarán la asignación anterior, así que tendrás que reenviar todos. ¿Continuar?');
+            if (!ok) return;
+        }
+
         // Algoritmo de emparejamiento aleatorio verdadero (Derangement)
         // Garantiza: nadie se regala a sí mismo + asignación completamente aleatoria
 
-        let matches = [];
+        let newMatches = [];
         let attempts = 0;
         const maxAttempts = 1000; // Prevenir bucle infinito
 
         while (attempts < maxAttempts) {
             attempts++;
-            matches = [];
+            newMatches = [];
 
             // Crear lista de receptores disponibles (copia mezclada)
             let receivers = [...participants];
@@ -131,103 +241,106 @@ document.addEventListener('DOMContentLoaded', () => {
                 const receiver = receivers[receiverIndex];
                 usedReceivers.add(receiver);
                 receivers.splice(receiverIndex, 1);
-                matches.push({ giver, receiver });
+                newMatches.push({ giver, receiver });
             }
 
             // Si todos tienen asignación válida, salir del bucle
-            if (valid && matches.length === participants.length) {
+            if (valid && newMatches.length === participants.length) {
                 console.log(`✅ Sorteo completado en ${attempts} intento(s)`);
                 break;
             }
         }
 
         // Verificación final: mezclar el orden de los matches para más aleatoriedad en la visualización
-        for (let i = matches.length - 1; i > 0; i--) {
+        for (let i = newMatches.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
-            [matches[i], matches[j]] = [matches[j], matches[i]];
+            [newMatches[i], newMatches[j]] = [newMatches[j], newMatches[i]];
         }
 
-        saveMatches(matches);
-        displayLinks(matches);
+        matches = newMatches;
+        // En un re-sorteo cambian todos los links: se marcan todos para reenviar
+        changed = hadDraw ? new Set(participants) : new Set();
+
+        saveState();
+        updateDrawButton();
+        renderResults();
     }
 
-    // Dominio público para compartir. Las URLs propias de cada despliegue de Vercel
-    // (amigo-secreto11-xxxx-....vercel.app) piden iniciar sesión, así que en Vercel
-    // los links siempre apuntan al dominio de producción. En local se usa el actual.
-    const PUBLIC_ORIGIN = 'https://amigo-secreto11.vercel.app';
-    function getShareOrigin() {
-        return window.location.hostname.endsWith('.vercel.app')
-            ? PUBLIC_ORIGIN
-            : window.location.origin;
-    }
+    function renderResults() {
+        if (!matches) {
+            resultsArea.classList.add('hidden');
+            linksList.innerHTML = '';
+            return;
+        }
 
-    function displayLinks(matches) {
         resultsArea.classList.remove('hidden');
         linksList.innerHTML = '';
-        drawBtn.classList.add('hidden'); // Hide draw button to prevent re-draws easily
+
+        if (changed.size > 0) {
+            drawNotice.textContent = `Hay ${changed.size} link(s) nuevo(s) marcados con 🔄: envíalos. ` +
+                'Si esa persona ya tenía un link, avísale que use el nuevo (el anterior muestra la asignación vieja). ' +
+                'Los demás links siguen sirviendo.';
+            drawNotice.classList.remove('hidden');
+        } else {
+            drawNotice.classList.add('hidden');
+        }
 
         matches.forEach(match => {
             const token = generateToken(match);
             const link = `${getShareOrigin()}${window.location.pathname}?token=${token}`;
             const encodedMsg = encodeURIComponent(`Hola ${match.giver}! 🎄\nAquí tienes tu link para descubrir tu Amigo Secreto:\n${link}\n\n¡No le digas a nadie! 🤫`);
             const waLink = `https://wa.me/?text=${encodedMsg}`;
+            const isChanged = changed.has(match.giver);
 
             const li = document.createElement('li');
             li.className = 'list-item';
-            li.innerHTML = `
-                <span>Para <strong>${match.giver}</strong></span>
-                <div class="link-actions">
-                    <a href="${waLink}" target="_blank" class="btn-whatsapp" title="Enviar por WhatsApp">
-                        <i class="fab fa-whatsapp"></i>
-                    </a>
-                    <button class="btn-copy" onclick="copyLink('${link}')" title="Copiar Link">
-                        <i class="fas fa-copy"></i>
-                    </button>
-                </div>
-            `;
+
+            const label = document.createElement('span');
+            label.append('Para ');
+            const strong = document.createElement('strong');
+            strong.textContent = match.giver;
+            label.append(strong);
+            if (isChanged) {
+                const badge = document.createElement('span');
+                badge.className = 'badge-new';
+                badge.textContent = '🔄 Link nuevo';
+                label.append(' ', badge);
+            }
+
+            const actions = document.createElement('div');
+            actions.className = 'link-actions';
+
+            const wa = document.createElement('a');
+            wa.href = waLink;
+            wa.target = '_blank';
+            wa.className = 'btn-whatsapp';
+            wa.title = 'Enviar por WhatsApp';
+            wa.innerHTML = '<i class="fab fa-whatsapp"></i>';
+            wa.addEventListener('click', () => markSent(match.giver));
+
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'btn-copy';
+            copyBtn.title = 'Copiar Link';
+            copyBtn.innerHTML = '<i class="fas fa-copy"></i>';
+            copyBtn.addEventListener('click', () => copyLink(link, copyBtn, match.giver));
+
+            actions.append(wa, copyBtn);
+            li.append(label, actions);
             linksList.appendChild(li);
         });
     }
 
-    // --- PERSISTENCE ---
-    function saveState() {
-        localStorage.setItem('as_participants', JSON.stringify(participants));
+    // Al enviar o copiar un link marcado, se quita la marca 🔄
+    function markSent(giver) {
+        if (!changed.has(giver)) return;
+        changed.delete(giver);
+        saveState();
+        // Esperar un momento para no cortar la animación del botón ni el click del enlace
+        setTimeout(renderResults, 1500);
     }
 
-    function loadState() {
-        const saved = localStorage.getItem('as_participants');
-        if (saved) {
-            participants = JSON.parse(saved);
-            renderParticipants();
-            updateDrawButton();
-        }
-    }
-
-    function saveMatches(matches) {
-        localStorage.setItem('as_matches', JSON.stringify(matches));
-    }
-
-    // Add clear data button for testing/reset
-    const resetBtn = document.getElementById('reset-btn');
-    if (resetBtn) {
-        resetBtn.classList.remove('hidden');
-        resetBtn.addEventListener('click', () => {
-            if (confirm('¿Seguro que quieres borrar todo y empezar de cero?')) {
-                localStorage.removeItem('as_participants');
-                localStorage.removeItem('as_matches');
-                location.reload();
-            }
-        });
-    }
-
-    window.copyLink = (text, btnElement) => {
-        // If btnElement is not passed (e.g. from easier call), try to find the button or just do the action
-        // But our HTML generation passes copyLink('url') currently. We need to update the HTML generation to pass 'this'
-        // Actually, let's just make it simple. We can't easily pass 'this' in the template string without escaping.
-        // Let's use event.target.closest('button')
-
+    function copyLink(text, btn, giver) {
         navigator.clipboard.writeText(text).then(() => {
-            const btn = event.target.closest('button');
             const originalHTML = btn.innerHTML;
 
             btn.innerHTML = '<i class="fas fa-check"></i> Copiado';
@@ -236,9 +349,49 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => {
                 btn.innerHTML = originalHTML;
                 btn.classList.remove('copied');
-            }, 2000);
+            }, 1400);
+
+            markSent(giver);
         });
-    };
+    }
+
+    // --- PERSISTENCE ---
+    function saveState() {
+        localStorage.setItem('as_participants', JSON.stringify(participants));
+        if (matches) {
+            localStorage.setItem('as_matches', JSON.stringify(matches));
+            localStorage.setItem('as_changed', JSON.stringify([...changed]));
+        } else {
+            localStorage.removeItem('as_matches');
+            localStorage.removeItem('as_changed');
+        }
+    }
+
+    function loadState() {
+        try {
+            participants = JSON.parse(localStorage.getItem('as_participants')) || [];
+            matches = JSON.parse(localStorage.getItem('as_matches')) || null;
+            changed = new Set(JSON.parse(localStorage.getItem('as_changed')) || []);
+        } catch (e) {
+            participants = [];
+            matches = null;
+            changed = new Set();
+        }
+    }
+
+    // Botón para borrar todo y empezar de cero
+    const resetBtn = document.getElementById('reset-btn');
+    if (resetBtn) {
+        resetBtn.classList.remove('hidden');
+        resetBtn.addEventListener('click', () => {
+            if (confirm('¿Seguro que quieres borrar todo y empezar de cero?')) {
+                localStorage.removeItem('as_participants');
+                localStorage.removeItem('as_matches');
+                localStorage.removeItem('as_changed');
+                location.reload();
+            }
+        });
+    }
 
     // --- TOKEN LOGIC ---
     function generateToken(matchData) {
