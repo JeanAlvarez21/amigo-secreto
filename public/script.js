@@ -499,7 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Gemini API Call via Secure Backend Proxy
+    // Llamada a la IA (Groq) vía proxy seguro en el backend
     async function generateDescription(name, traits) {
         console.log("Conectando a API segura...");
 
@@ -543,7 +543,7 @@ document.addEventListener('DOMContentLoaded', () => {
             `Por ser consistentemente ${trait} incluso en días festivos. ¡Qué dedicación!`,
 
             // Absurdo
-            `Por sobrevivir 2024 siendo tan ${trait} sin recibir una sola multa.`,
+            `Por sobrevivir 2026 siendo tan ${trait} sin recibir una sola multa.`,
             `Porque el horóscopo dijo que este año sería ${trait} y vaya que cumplió.`,
             `Por convertir ser ${trait} en todo un estilo de vida.`,
 
