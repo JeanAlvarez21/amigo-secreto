@@ -1,4 +1,4 @@
-// Vercel Serverless Function - Proxy seguro para Gemini API
+// Vercel Serverless Function - Proxy seguro para Groq API (compatible con OpenAI)
 // Las API keys están en variables de entorno, NO en el código
 
 module.exports = async function handler(req, res) {
@@ -24,27 +24,29 @@ module.exports = async function handler(req, res) {
         }
 
         // API Keys desde variables de entorno (seguras!)
+        // Se prueban en orden: si una falla o se agota (límite gratis), se usa la siguiente
         const apiKeys = [
-            process.env.GEMINI_API_KEY_1,
-            process.env.GEMINI_API_KEY_2,
-            process.env.GEMINI_API_KEY_3
+            process.env.GROQ_API_KEY,
+            process.env.GROQ_API_KEY_1,
+            process.env.GROQ_API_KEY_2,
+            process.env.GROQ_API_KEY_3
         ].filter(Boolean); // Filtrar keys undefined
 
         if (apiKeys.length === 0) {
             console.error('❌ CRITICAL: No API keys found in environment');
-            console.error('Available env vars:', Object.keys(process.env).filter(k => k.includes('GEMINI')));
+            console.error('Available env vars:', Object.keys(process.env).filter(k => k.includes('GROQ')));
             return res.status(500).json({ error: 'No hay API keys configuradas' });
         }
 
-        // Seleccionar key aleatoria
-        const apiKey = apiKeys[Math.floor(Math.random() * apiKeys.length)];
+        // Modelo configurable sin tocar código (ver https://console.groq.com/docs/models)
+        const model = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 
         const adjectives = ["audaz", "único", "legendario", "memeable", "caótico", "creativo", "sarcastico"];
         const adjective = adjectives[Math.floor(Math.random() * adjectives.length)];
 
         const prompt = `Actúa como un comediante de roast. Escribe una sola frase mordaz, sarcástica y pasivo-agresiva (máximo 20 palabras) para un certificado de broma.
 
-Contexto: En caso de usar fechas estamos en Navidad 2025.
+Contexto: En caso de usar fechas estamos en Navidad 2026.
 Persona: ${name}.
 Características: ${traits}.
 
@@ -60,30 +62,59 @@ INSTRUCCIONES:
 - Basa la frase en las características dadas.
 - Sorpréndeme con algo ${adjective}.`;
 
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
-
-        const response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{
-                    parts: [{ text: prompt }]
-                }]
-            })
-        });
-
-        if (!response.ok) {
-            // NO loguear el error completo - puede contener información sensible
-            return res.status(response.status).json({ error: 'No se pudo generar la respuesta. Intenta de nuevo.' });
+        const body = {
+            model,
+            messages: [{ role: 'user', content: prompt }],
+            temperature: 1,
+            // Holgado: los modelos que razonan gastan tokens antes de la respuesta
+            max_tokens: 1024
+        };
+        // gpt-oss razona antes de responder: con "low" es más rápido y gasta menos cuota
+        if (model.startsWith('openai/gpt-oss')) {
+            body.reasoning_effort = 'low';
         }
 
-        const data = await response.json();
+        let content = null;
+        let lastStatus = 500;
 
-        if (!data.candidates || data.candidates.length === 0) {
-            return res.status(500).json({ error: 'La IA no generó respuesta' });
+        for (let i = 0; i < apiKeys.length; i++) {
+            let response;
+            try {
+                response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${apiKeys[i]}`
+                    },
+                    body: JSON.stringify(body)
+                });
+            } catch (networkError) {
+                lastStatus = 502;
+                continue; // Error de red: probar la siguiente key
+            }
+
+            if (response.ok) {
+                const data = await response.json();
+                content = data.choices?.[0]?.message?.content;
+                if (content) break;
+                lastStatus = 500;
+                continue; // Respuesta vacía: probar la siguiente key
+            }
+
+            lastStatus = response.status;
+            // 429 = límite agotado, 401/403 = key inválida o revocada, 5xx = Groq caído
+            const tryNext = [401, 403, 429].includes(response.status) || response.status >= 500;
+            // NO loguear la key ni el cuerpo del error, solo qué número de key falló
+            console.warn(`Groq key #${i + 1} falló con HTTP ${response.status}${tryNext && i < apiKeys.length - 1 ? ', probando la siguiente' : ''}`);
+            if (!tryNext) break; // Error de la petición (400, 404...): otra key no lo arregla
         }
 
-        let text = data.candidates[0].content.parts[0].text.trim();
+        if (!content) {
+            return res.status(lastStatus).json({ error: 'No se pudo generar la respuesta. Intenta de nuevo.' });
+        }
+
+        // Quitar bloques de razonamiento <think>...</think> (modelos tipo Qwen)
+        let text = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 
         // Limpiar markdown
         text = text.replace(/\*\*/g, '').replace(/\*/g, '');
