@@ -1170,3 +1170,66 @@ body.modal-open {
         flex-direction: column;
     }
 }
+
+/* --- Vista de certificados (/?certificado) --- */
+.cert-view-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.cert-view-card input[type="text"] {
+    width: 100%;
+    margin-bottom: 10px;
+}
+
+.field-label {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: #333;
+}
+
+.cert-view-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-top: 1rem;
+    color: var(--primary-red);
+    font-style: italic;
+}
+
+.cert-view-loading.hidden {
+    display: none;
+}
+
+/* Link de certificados en el área del organizador */
+.cert-share {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px dashed rgba(0, 0, 0, 0.15);
+}
+
+.cert-share h3 {
+    font-size: 1.1rem;
+    margin-bottom: 4px;
+}
+
+.cert-share-url {
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+    margin-right: 10px;
+}
+
+/* Acceso a regenerar desde el regalo revelado */
+.cert-later-link {
+    display: block;
+    margin-top: 14px;
+    font-size: 0.85rem;
+    color: var(--gold);
+    text-align: center;
+    text-decoration: underline;
+}

@@ -41,12 +41,17 @@ module.exports = async function handler(req, res) {
         // Modelo configurable sin tocar código (ver https://console.groq.com/docs/models)
         const model = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 
+        // Año de la Navidad en curso: de enero a junio cuenta como la Navidad anterior.
+        // Misma regla que getChristmasYear() en public/script.js.
+        const now = new Date();
+        const christmasYear = now.getMonth() < 6 ? now.getFullYear() - 1 : now.getFullYear();
+
         const adjectives = ["audaz", "único", "legendario", "memeable", "caótico", "creativo", "sarcastico"];
         const adjective = adjectives[Math.floor(Math.random() * adjectives.length)];
 
         const prompt = `Actúa como un comediante de roast. Escribe una sola frase mordaz, sarcástica y pasivo-agresiva (máximo 20 palabras) para un certificado de broma.
 
-Contexto: En caso de usar fechas estamos en Navidad 2026.
+Contexto: En caso de usar fechas estamos en Navidad ${christmasYear}.
 Persona: ${name}.
 Características: ${traits}.
 

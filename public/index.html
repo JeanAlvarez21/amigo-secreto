@@ -67,6 +67,23 @@
                 </p>
                 <p id="draw-notice" class="draw-notice hidden"></p>
                 <ul id="links-list" class="list-group"></ul>
+
+                <div class="cert-share">
+                    <h3>📜 Link para regenerar certificados</h3>
+                    <p class="instruction">Compártelo con todos (por ejemplo, en el grupo): cada quien pone el nombre
+                        de su amigo secreto y genera o regenera su certificado cuando quiera.</p>
+                    <div class="list-item">
+                        <span class="cert-share-url" id="cert-share-url"></span>
+                        <div class="link-actions">
+                            <a id="cert-share-wa" target="_blank" class="btn-whatsapp" title="Enviar por WhatsApp">
+                                <i class="fab fa-whatsapp"></i>
+                            </a>
+                            <button id="cert-share-copy" class="btn-copy" title="Copiar Link">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -110,6 +127,9 @@
                                 placeholder="Ej: Mala copa, Migajero">
                         </div>
                         <button id="params-btn" class="btn-gold">📜 Generar Certificado</button>
+                        <a id="cert-later-link" class="cert-later-link" href="/?certificado" target="_blank">
+                            📜 ¿Lo quieres regenerar otro día? Guarda este link
+                        </a>
                     </div>
 
                     <!-- Loading State -->
@@ -119,6 +139,41 @@
                     </div>
                 </div>
             </div>
+
+        </section>
+
+        <!-- VIEW: CERTIFICADOS (link compartible: /?certificado) -->
+        <section id="certificate-view" class="view hidden">
+            <header class="header">
+                <h1>📜 Certificados</h1>
+                <p>Genera o regenera el certificado de tu amigo secreto cuando quieras.</p>
+            </header>
+
+            <div class="card glass-effect cert-view-card">
+                <label for="cert-friend-input" class="field-label">🎁 Nombre de tu amigo secreto</label>
+                <input type="text" id="cert-friend-input" placeholder="Ej: Carla" maxlength="40" autocomplete="off">
+
+                <label for="cert-words-input" class="field-label">👇 Descríbelo con 1 o 2 características</label>
+                <input type="text" id="cert-words-input" placeholder="Ej: Mala copa, Migajero" maxlength="60"
+                    autocomplete="off">
+
+                <button id="cert-generate-btn" class="btn-cta">📜 Generar Certificado</button>
+
+                <div id="cert-view-loading" class="cert-view-loading hidden">
+                    <div class="spinner"></div>
+                    <p>Los venecos están redactando el certificado...</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ERROR VIEW -->
+        <section id="error-view" class="view hidden">
+            <div class="card glass-effect error-card">
+                <h2>🚫 Ups...</h2>
+                <p>Este link parece inválido o roto.</p>
+                <a href="/" class="btn-secondary">Volver al Inicio</a>
+            </div>
+        </section>
 
             <!-- CERTIFICATE MODAL -->
             <div id="certificate-modal" class="overlay hidden">
@@ -148,8 +203,8 @@
 
                             <div class="cert-footer">
                                 <div class="logo-area">
-                                    <img src="logo.png" alt="ChupiReunion Logo" class="cert-logo">
-                                    <span>ChupiReunion 2025</span>
+                                    <img src="logo.png" alt="PapuReunion Logo" class="cert-logo">
+                                    <span id="cert-event">PapuReunion</span>
                                 </div>
                                 <div class="seal">
                                     <img src="estampa.png" alt="Estampa Oficial" class="stamp-img">
@@ -168,17 +223,6 @@
                     <button id="close-cert" class="btn-secondary">Cerrar</button>
                 </div>
             </div>
-            </div>
-        </section>
-
-        <!-- ERROR VIEW -->
-        <section id="error-view" class="view hidden">
-            <div class="card glass-effect error-card">
-                <h2>🚫 Ups...</h2>
-                <p>Este link parece inválido o roto.</p>
-                <a href="/" class="btn-secondary">Volver al Inicio</a>
-            </div>
-        </section>
     </main>
 
     <audio id="bg-music" loop>

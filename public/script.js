@@ -12,6 +12,22 @@ document.addEventListener('DOMContentLoaded', () => {
             : window.location.origin;
     }
 
+    // Nombre que sale en el pie del certificado
+    const EVENT_NAME = 'PapuReunion';
+
+    // Año de la Navidad en curso: de enero a junio cuenta como la Navidad anterior
+    // (un certificado regenerado en enero de 2027 sigue diciendo 2026).
+    // Misma regla que en api/generate.js.
+    function getChristmasYear(date = new Date()) {
+        return date.getMonth() < 6 ? date.getFullYear() - 1 : date.getFullYear();
+    }
+
+    // Link compartible que solo muestra la sección de certificados
+    function getCertificateLink(friendName) {
+        const url = `${getShareOrigin()}/?certificado`;
+        return friendName ? `${url}&para=${encodeURIComponent(friendName)}` : url;
+    }
+
     // --- STATE ---
     let participants = [];
     let matches = null;         // [{ giver, receiver }] o null si aún no hay sorteo
@@ -36,8 +52,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (token) {
         initRevealMode(token);
+    } else if (urlParams.has('certificado')) {
+        initCertificateMode();
     } else {
         initSetupMode();
+        initCertificateShare();
         // Si la lista se editó con una versión anterior de la app (sin actualizar el
         // sorteo), se ajusta el sorteo guardado a la lista actual.
         reconcileDraw();
@@ -330,6 +349,16 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Link compartible de certificados (área del organizador)
+    function initCertificateShare() {
+        const link = getCertificateLink();
+        const msg = `🎄 Link para generar o regenerar el certificado de tu Amigo Secreto:\n${link}`;
+        document.getElementById('cert-share-url').textContent = link.replace(/^https?:\/\//, '');
+        document.getElementById('cert-share-wa').href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+        const copyBtn = document.getElementById('cert-share-copy');
+        copyBtn.addEventListener('click', () => copyLink(link, copyBtn));
+    }
+
     // Al enviar o copiar un link marcado, se quita la marca 🔄
     function markSent(giver) {
         if (!changed.has(giver)) return;
@@ -351,7 +380,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 btn.classList.remove('copied');
             }, 1400);
 
-            markSent(giver);
+            if (giver) markSent(giver);
         });
     }
 
@@ -439,6 +468,7 @@ document.addEventListener('DOMContentLoaded', () => {
         revealView.classList.remove('hidden');
         document.getElementById('recipient-greeting').textContent = `¡Hola ${data.giver}! 🎄`;
         document.getElementById('match-name').textContent = data.receiver;
+        document.getElementById('cert-later-link').href = getCertificateLink(data.receiver);
 
         // Initialize hover animation
         const floatAnim = anime({
@@ -621,60 +651,110 @@ document.addEventListener('DOMContentLoaded', () => {
     const certName = document.getElementById('cert-name'); // Recipient
     const certDescription = document.getElementById('cert-description'); // AI Text
 
+    // Pie del certificado: nombre del evento + año automático
+    document.getElementById('cert-event').textContent = `${EVENT_NAME} ${getChristmasYear()}`;
+
+    // Estado del certificado actual (para "Regenerar" y "Cambiar características")
+    let currentRecipient = '';
+    let currentWords = '';
+    let activeWordsInput = descInput;
+
+    function validateWords(words) {
+        if (!words) {
+            alert("¡Escribe algo! Al menos una palabra describiendo a tu amigo.");
+            return false;
+        }
+        if (words.split(/\s+/).length > 5) { // Un poco de margen, se piden 1 o 2 características
+            alert("Trata de ser conciso (máximo 3 palabras).");
+            return false;
+        }
+        return true;
+    }
+
+    // Genera el texto (IA o respaldo local), llena el certificado y lo muestra
+    async function showCertificate(recipient, words) {
+        currentRecipient = recipient;
+        currentWords = words;
+
+        let description;
+        try {
+            description = await generateDescription(recipient, words);
+        } catch (error) {
+            // Si la API falla usamos el generador local, sin cortar la experiencia
+            console.warn("API Error, switching to local fallback:", error);
+            description = generateLocalDescription(recipient, words);
+        }
+
+        certAttributes.textContent = words.toUpperCase();
+        certName.textContent = recipient;
+        certDescription.textContent = `"${description}"`;
+        certModal.classList.remove('hidden');
+        triggerConfetti();
+    }
+
+    // Desde el regalo revelado (link personal del sorteo)
     if (paramsBtn) {
         paramsBtn.addEventListener('click', async () => {
             const words = descInput.value.trim();
-            if (!words) {
-                alert("¡Escribe algo! Al menos una palabra describiendo a tu amigo.");
-                return;
-            }
+            if (!validateWords(words)) return;
 
-            // Validar maximo 3 palabras (aprox)
-            const wordCount = words.split(/\s+/).length;
-            if (wordCount > 5) { // Allow a bit of flexibility, but prompt asked for 3
-                alert("Trata de ser conciso (máximo 3 palabras).");
-                return;
-            }
-
-            // UI Loading
             stepForm.classList.add('hidden');
             loadingState.classList.remove('hidden');
-
-            const recipient = document.getElementById('match-name').textContent;
-
+            activeWordsInput = descInput;
             try {
-                const description = await generateDescription(recipient, words);
-
-                // Fill Certificate
-                certAttributes.textContent = words.toUpperCase();
-                certName.textContent = recipient;
-                certDescription.textContent = `"${description}"`;
-
-                // Show Modal
-                certModal.classList.remove('hidden');
-
-                // Confetti again!
-                triggerConfetti();
-
-            } catch (error) {
-                console.warn("API Error, switching to local fallback:", error);
-
-                // FALLBACK: Usamos generador local si la API falla
-                const fallbackText = generateLocalDescription(recipient, words);
-
-                certAttributes.textContent = words.toUpperCase();
-                certName.textContent = recipient;
-                certDescription.textContent = `"${fallbackText}"`;
-
-                // No mostramos alerta de error al usuario para no cortar la experiencia ("Magic trick")
-                certModal.classList.remove('hidden');
-                triggerConfetti();
-
+                await showCertificate(document.getElementById('match-name').textContent, words);
             } finally {
                 loadingState.classList.add('hidden');
-                stepForm.classList.remove('hidden'); // Reset for if they close and retry
+                stepForm.classList.remove('hidden');
             }
         });
+    }
+
+    // --- MODO CERTIFICADOS (/?certificado) ---
+    function initCertificateMode() {
+        setupView.classList.add('hidden');
+        document.getElementById('certificate-view').classList.remove('hidden');
+
+        const friendInput = document.getElementById('cert-friend-input');
+        const wordsInput = document.getElementById('cert-words-input');
+        const generateBtn = document.getElementById('cert-generate-btn');
+        const loading = document.getElementById('cert-view-loading');
+
+        // Nombre desde el link (?para=) o el último que se usó en este dispositivo
+        friendInput.value = urlParams.get('para') || localStorage.getItem('as_cert_friend') || '';
+        wordsInput.value = localStorage.getItem('as_cert_words') || '';
+
+        const generate = async () => {
+            const name = friendInput.value.trim();
+            const words = wordsInput.value.trim();
+            if (!name) {
+                alert("Escribe el nombre de tu amigo secreto.");
+                friendInput.focus();
+                return;
+            }
+            if (!validateWords(words)) {
+                wordsInput.focus();
+                return;
+            }
+
+            localStorage.setItem('as_cert_friend', name);
+            localStorage.setItem('as_cert_words', words);
+
+            generateBtn.disabled = true;
+            loading.classList.remove('hidden');
+            activeWordsInput = wordsInput;
+            try {
+                await showCertificate(name, words);
+            } finally {
+                generateBtn.disabled = false;
+                loading.classList.add('hidden');
+            }
+        };
+
+        generateBtn.addEventListener('click', generate);
+        [friendInput, wordsInput].forEach(input => input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') generate();
+        }));
     }
 
     // Llamada a la IA (Groq) vía proxy seguro en el backend
@@ -721,7 +801,7 @@ document.addEventListener('DOMContentLoaded', () => {
             `Por ser consistentemente ${trait} incluso en días festivos. ¡Qué dedicación!`,
 
             // Absurdo
-            `Por sobrevivir 2026 siendo tan ${trait} sin recibir una sola multa.`,
+            `Por sobrevivir ${getChristmasYear()} siendo tan ${trait} sin recibir una sola multa.`,
             `Porque el horóscopo dijo que este año sería ${trait} y vaya que cumplió.`,
             `Por convertir ser ${trait} en todo un estilo de vida.`,
 
@@ -793,26 +873,8 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.classList.remove('modal-open');
     });
 
-    // Variables para guardar el estado actual (para regenerar)
-    let currentRecipient = '';
-    let currentWords = '';
-
-    // Guardar estado cuando se genera (conectar al flujo principal)
-    const originalParamsClick = paramsBtn?.onclick;
-    if (paramsBtn) {
-        // Guardamos recipient y words antes de generar
-        const origListener = paramsBtn.cloneNode(true);
-        paramsBtn.addEventListener('click', () => {
-            currentRecipient = document.getElementById('match-name').textContent;
-            currentWords = descInput.value.trim();
-        }, true); // capture phase, runs first
-    }
-
     document.getElementById('regen-btn').addEventListener('click', async () => {
-        if (!currentRecipient || !currentWords) {
-            currentRecipient = document.getElementById('match-name').textContent;
-            currentWords = descInput.value.trim() || 'único';
-        }
+        if (!currentRecipient || !currentWords) return;
 
         const regenBtn = document.getElementById('regen-btn');
         regenBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...';
@@ -835,8 +897,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('edit-tags-btn').addEventListener('click', () => {
         certModal.classList.add('hidden');
         document.body.classList.remove('modal-open');
-        // Enfocar el input de palabras para que el usuario edite
-        descInput.focus();
+        // Enfocar el campo de características de donde vino el certificado
+        activeWordsInput.focus();
     });
 
     // Añadir clase modal-open cuando se muestra el certificado
