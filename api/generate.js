@@ -42,30 +42,41 @@ module.exports = async function handler(req, res) {
         const model = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 
         // Año de la Navidad en curso: de enero a junio cuenta como la Navidad anterior.
-        // Misma regla que getChristmasYear() en public/script.js.
+        // Misma regla que getChristmasYear() en public/cert-common.js.
         const now = new Date();
         const christmasYear = now.getMonth() < 6 ? now.getFullYear() - 1 : now.getFullYear();
 
-        const adjectives = ["audaz", "único", "legendario", "memeable", "caótico", "creativo", "sarcastico"];
-        const adjective = adjectives[Math.floor(Math.random() * adjectives.length)];
+        // Recortar entradas: el prompt no necesita más y evita textos enormes
+        const friend = String(name).trim().slice(0, 40);
+        const traitsText = String(traits).trim().slice(0, 60);
 
-        const prompt = `Actúa como un comediante de roast. Escribe una sola frase mordaz, sarcástica y pasivo-agresiva (máximo 20 palabras) para un certificado de broma.
+        const angles = [
+            "despiadado", "cínico", "apocalíptico", "trágico", "absurdo",
+            "de humor negro puro", "pasivo-agresivo", "legendario", "memeable"
+        ];
+        const angle = angles[Math.floor(Math.random() * angles.length)];
 
-Contexto: En caso de usar fechas estamos en Navidad ${christmasYear}.
-Persona: ${name}.
-Características: ${traits}.
+        const prompt = `Eres un comediante de roast especialista en humor negro y sátira. Escribe UNA sola frase (máximo 25 palabras) para un certificado de "reconocimiento" de broma que se entrega en una fiesta de amigo secreto entre amigos.
 
-GLOSARIO (para que entiendas las expresiones):
-- "Migajero/a": Alguien que se arrastra por amor, acepta las "migajas" de atención.
-- "Mala copa": Persona que se pone agresiva o molesta cuando bebe alcohol.
-- "Intenso/a": Alguien que exagera todo, especialmente en relaciones.
-- "Belicoso/a": Persona que se pone agresiva o molesta cuando bebe alcohol.
+Contexto: si mencionas fechas, estamos en la Navidad ${christmasYear}.
+Persona: ${friend}.
+Características: ${traitsText}.
+
+GLOSARIO (solo para entender expresiones; NO uses las que no estén en las características):
+- "Migajero/a": se arrastra por amor y acepta las "migajas" de atención.
+- "Mala copa" / "Belicoso/a": se pone agresivo o insoportable cuando bebe.
+- "Intenso/a": exagera todo, sobre todo en las relaciones.
 
 INSTRUCCIONES:
-- La frase DEBE empezar con "Por..."
-- Usa humor negro y picante. NADA de cursilerías.
-- Basa la frase en las características dadas.
-- Sorpréndeme con algo ${adjective}.`;
+- La frase DEBE empezar con "Por..." y premiar las características como si fueran un logro oficial.
+- Humor negro de verdad: sarcasmo cruel, ironía, exageración absurda y consecuencias trágicas o humillantes (soledad, resacas eternas, deudas, ruina social, terapia, funerales, la familia que ya se rindió).
+- Que duela un poco y haga reír: ácida, específica y nada genérica.
+- Habla de la persona en tercera persona (nunca "tú").
+- PROHIBIDO: cursilerías, moralejas, consejos, emojis, hashtags o frases tibias.
+- Sin burlas por raza, religión, orientación sexual, discapacidad, enfermedades reales o aspecto físico: la burla va SOLO por las características dadas.
+- Tono de esta vez: ${angle}.
+
+Responde solo con la frase, sin comillas ni explicaciones.`;
 
         const body = {
             model,

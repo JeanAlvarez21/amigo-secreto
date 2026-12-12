@@ -1233,3 +1233,59 @@ body.modal-open {
     text-align: center;
     text-decoration: underline;
 }
+
+/* --- Página de certificados: IA o a mano --- */
+.mode-toggle {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.mode-btn {
+    flex: 1;
+    padding: 10px;
+    border-radius: 50px;
+    background: white;
+    color: #444;
+    border: 2px solid #ddd;
+    font-size: 0.95rem;
+}
+
+.mode-btn.active {
+    background: var(--primary-green);
+    border-color: var(--primary-green);
+    color: white;
+}
+
+.mode-hint {
+    font-size: 0.85rem;
+    color: #666;
+    margin-bottom: 4px;
+}
+
+.manual-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.manual-box textarea {
+    width: 100%;
+    padding: 12px 15px;
+    border-radius: 12px;
+    border: 2px solid #ddd;
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    resize: vertical;
+    outline: none;
+}
+
+.manual-box textarea:focus {
+    border-color: var(--gold);
+}
+
+.char-count {
+    align-self: flex-end;
+    font-size: 0.75rem;
+    color: #888;
+}

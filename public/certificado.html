@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Certificados 🎄</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400;700&family=Mountains+of+Christmas:wght@400;700&family=Playfair+Display:wght@400;600;700&family=Poppins:wght@400;600&display=swap"
+        rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <!-- html2pdf.js for PDF download -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+</head>
+
+<!-- Página independiente: no enlaza a la página del sorteo ni lee sus datos -->
+
+<body>
+    <div id="snow-container"></div>
+
+    <main class="container">
+        <section class="view">
+            <header class="header">
+                <h1>📜 Certificados</h1>
+                <p><span id="event-label">PapuReunion</span> · Genera el certificado de tu amigo secreto</p>
+            </header>
+
+            <div class="card glass-effect cert-view-card">
+                <label for="friend-input" class="field-label">🎁 Nombre de tu amigo secreto</label>
+                <input type="text" id="friend-input" placeholder="Ej: Carla" maxlength="40" autocomplete="off">
+
+                <label for="traits-input" class="field-label">👇 Descríbelo en 2 palabras</label>
+                <input type="text" id="traits-input" placeholder="Ej: Mala copa, Migajero" maxlength="40"
+                    autocomplete="off">
+
+                <span class="field-label">✒️ ¿Quién escribe la frase?</span>
+                <div class="mode-toggle" role="radiogroup" aria-label="Quién escribe la frase">
+                    <button type="button" class="mode-btn active" data-mode="ai" role="radio" aria-checked="true">
+                        🤖 La IA
+                    </button>
+                    <button type="button" class="mode-btn" data-mode="manual" role="radio" aria-checked="false">
+                        ✍️ Yo la escribo
+                    </button>
+                </div>
+
+                <p id="ai-hint" class="mode-hint">La IA escribe una frase de humor negro con esas 2 palabras.</p>
+
+                <div id="manual-box" class="manual-box hidden">
+                    <label for="manual-phrase" class="field-label">Tu frase para el certificado</label>
+                    <textarea id="manual-phrase" maxlength="200" rows="3"
+                        placeholder="Por confundir el amor propio con la clave del wifi del vecino."></textarea>
+                    <span id="manual-count" class="char-count">0/200</span>
+                </div>
+
+                <button id="generate-btn" class="btn-cta">📜 Generar Certificado</button>
+
+                <div id="loading" class="cert-view-loading hidden">
+                    <div class="spinner"></div>
+                    <p>Los venecos están redactando el certificado...</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- CERTIFICADO -->
+    <div id="certificate-modal" class="overlay hidden">
+        <div class="certificate-paper" id="printable-cert">
+            <div class="cert-border">
+                <div class="cert-content">
+                    <div class="corner-decor top-left">❧</div>
+                    <div class="corner-decor top-right">❧</div>
+                    <div class="corner-decor bottom-left">❧</div>
+                    <div class="corner-decor bottom-right">❧</div>
+
+                    <h1 class="cert-title">CERTIFICADO DE<br>RECONOCIMIENTO</h1>
+
+                    <div class="cert-subtitle-container">
+                        <h2 id="cert-attributes" class="cert-subtitle">---</h2>
+                        <div class="separator-line"></div>
+                    </div>
+
+                    <div class="cert-recipient">
+                        <h2 id="cert-name">NOMBRE</h2>
+                    </div>
+
+                    <div class="cert-body">
+                        <p id="cert-description"></p>
+                    </div>
+
+                    <div class="cert-footer">
+                        <div class="logo-area">
+                            <img src="logo.png" alt="PapuReunion Logo" class="cert-logo">
+                            <span id="cert-event">PapuReunion</span>
+                        </div>
+                        <div class="seal">
+                            <img src="estampa.png" alt="Estampa Oficial" class="stamp-img">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="cert-actions">
+            <button id="edit-phrase-btn" class="btn-secondary"><i class="fas fa-pen"></i> Editar frase</button>
+            <button id="regen-btn" class="btn-secondary"><i class="fas fa-sync-alt"></i> Otra con IA</button>
+            <button id="download-pdf-btn" class="btn-primary"><i class="fas fa-file-pdf"></i> Descargar PDF</button>
+            <button id="print-btn" class="btn-secondary"><i class="fas fa-print"></i> Imprimir</button>
+            <button id="close-cert" class="btn-secondary">Cerrar</button>
+        </div>
+    </div>
+
+    <script src="cert-common.js"></script>
+    <script src="certificado.js"></script>
+</body>
+
+</html>

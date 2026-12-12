@@ -127,7 +127,7 @@
                                 placeholder="Ej: Mala copa, Migajero">
                         </div>
                         <button id="params-btn" class="btn-gold">📜 Generar Certificado</button>
-                        <a id="cert-later-link" class="cert-later-link" href="/?certificado" target="_blank">
+                        <a id="cert-later-link" class="cert-later-link" href="/certificado" target="_blank">
                             📜 ¿Lo quieres regenerar otro día? Guarda este link
                         </a>
                     </div>
@@ -140,30 +140,6 @@
                 </div>
             </div>
 
-        </section>
-
-        <!-- VIEW: CERTIFICADOS (link compartible: /?certificado) -->
-        <section id="certificate-view" class="view hidden">
-            <header class="header">
-                <h1>📜 Certificados</h1>
-                <p>Genera o regenera el certificado de tu amigo secreto cuando quieras.</p>
-            </header>
-
-            <div class="card glass-effect cert-view-card">
-                <label for="cert-friend-input" class="field-label">🎁 Nombre de tu amigo secreto</label>
-                <input type="text" id="cert-friend-input" placeholder="Ej: Carla" maxlength="40" autocomplete="off">
-
-                <label for="cert-words-input" class="field-label">👇 Descríbelo con 1 o 2 características</label>
-                <input type="text" id="cert-words-input" placeholder="Ej: Mala copa, Migajero" maxlength="60"
-                    autocomplete="off">
-
-                <button id="cert-generate-btn" class="btn-cta">📜 Generar Certificado</button>
-
-                <div id="cert-view-loading" class="cert-view-loading hidden">
-                    <div class="spinner"></div>
-                    <p>Los venecos están redactando el certificado...</p>
-                </div>
-            </div>
         </section>
 
         <!-- ERROR VIEW -->
@@ -230,6 +206,7 @@
         <!-- Placeholder for now, will add real music later -->
     </audio>
 
+    <script src="cert-common.js"></script>
     <script src="script.js"></script>
 </body>
 

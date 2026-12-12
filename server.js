@@ -14,7 +14,8 @@ const generateHandler = require('./api/generate.js');
 app.post('/api/generate', generateHandler);
 
 // Serve static files from the 'public' directory
-app.use(express.static(path.join(__dirname, 'public')));
+// extensions: /certificado sirve certificado.html (igual que cleanUrls en Vercel)
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
 // Fallback for any other route to index.html (SPA feel)
 app.use((req, res) => {

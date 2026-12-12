@@ -12,20 +12,11 @@ document.addEventListener('DOMContentLoaded', () => {
             : window.location.origin;
     }
 
-    // Nombre que sale en el pie del certificado
-    const EVENT_NAME = 'PapuReunion';
-
-    // Año de la Navidad en curso: de enero a junio cuenta como la Navidad anterior
-    // (un certificado regenerado en enero de 2027 sigue diciendo 2026).
-    // Misma regla que en api/generate.js.
-    function getChristmasYear(date = new Date()) {
-        return date.getMonth() < 6 ? date.getFullYear() - 1 : date.getFullYear();
-    }
-
-    // Link compartible que solo muestra la sección de certificados
+    // Página independiente de certificados. El nombre va codificado para que no
+    // quede a la vista en el link.
     function getCertificateLink(friendName) {
-        const url = `${getShareOrigin()}/?certificado`;
-        return friendName ? `${url}&para=${encodeURIComponent(friendName)}` : url;
+        const url = `${getShareOrigin()}/certificado`;
+        return friendName ? `${url}?para=${CertCommon.encodeParam(friendName)}` : url;
     }
 
     // --- STATE ---
@@ -53,7 +44,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (token) {
         initRevealMode(token);
     } else if (urlParams.has('certificado')) {
-        initCertificateMode();
+        // Los certificados viven en su propia página
+        window.location.replace('/certificado');
     } else {
         initSetupMode();
         initCertificateShare();
@@ -652,12 +644,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const certDescription = document.getElementById('cert-description'); // AI Text
 
     // Pie del certificado: nombre del evento + año automático
-    document.getElementById('cert-event').textContent = `${EVENT_NAME} ${getChristmasYear()}`;
+    document.getElementById('cert-event').textContent = CertCommon.getEventLabel();
 
     // Estado del certificado actual (para "Regenerar" y "Cambiar características")
     let currentRecipient = '';
     let currentWords = '';
-    let activeWordsInput = descInput;
 
     function validateWords(words) {
         if (!words) {
@@ -676,14 +667,7 @@ document.addEventListener('DOMContentLoaded', () => {
         currentRecipient = recipient;
         currentWords = words;
 
-        let description;
-        try {
-            description = await generateDescription(recipient, words);
-        } catch (error) {
-            // Si la API falla usamos el generador local, sin cortar la experiencia
-            console.warn("API Error, switching to local fallback:", error);
-            description = generateLocalDescription(recipient, words);
-        }
+        const description = await CertCommon.getPhrase(recipient, words);
 
         certAttributes.textContent = words.toUpperCase();
         certName.textContent = recipient;
@@ -700,7 +684,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
             stepForm.classList.add('hidden');
             loadingState.classList.remove('hidden');
-            activeWordsInput = descInput;
             try {
                 await showCertificate(document.getElementById('match-name').textContent, words);
             } finally {
@@ -710,162 +693,18 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- MODO CERTIFICADOS (/?certificado) ---
-    function initCertificateMode() {
-        setupView.classList.add('hidden');
-        document.getElementById('certificate-view').classList.remove('hidden');
-
-        const friendInput = document.getElementById('cert-friend-input');
-        const wordsInput = document.getElementById('cert-words-input');
-        const generateBtn = document.getElementById('cert-generate-btn');
-        const loading = document.getElementById('cert-view-loading');
-
-        // Nombre desde el link (?para=) o el último que se usó en este dispositivo
-        friendInput.value = urlParams.get('para') || localStorage.getItem('as_cert_friend') || '';
-        wordsInput.value = localStorage.getItem('as_cert_words') || '';
-
-        const generate = async () => {
-            const name = friendInput.value.trim();
-            const words = wordsInput.value.trim();
-            if (!name) {
-                alert("Escribe el nombre de tu amigo secreto.");
-                friendInput.focus();
-                return;
-            }
-            if (!validateWords(words)) {
-                wordsInput.focus();
-                return;
-            }
-
-            localStorage.setItem('as_cert_friend', name);
-            localStorage.setItem('as_cert_words', words);
-
-            generateBtn.disabled = true;
-            loading.classList.remove('hidden');
-            activeWordsInput = wordsInput;
-            try {
-                await showCertificate(name, words);
-            } finally {
-                generateBtn.disabled = false;
-                loading.classList.add('hidden');
-            }
-        };
-
-        generateBtn.addEventListener('click', generate);
-        [friendInput, wordsInput].forEach(input => input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') generate();
-        }));
-    }
-
-    // Llamada a la IA (Groq) vía proxy seguro en el backend
-    async function generateDescription(name, traits) {
-        console.log("Conectando a API segura...");
-
-        const response = await fetch('/api/generate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, traits })
-        });
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.error || `Error ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        if (!data.description) {
-            throw new Error("La API no devolvió descripción");
-        }
-
-        return data.description;
-    }
-
-    // --- GENERADOR LOCAL AVANZADO (FALLBACK) ---
-    // Si la API falla, usamos esto. Tunea esto para que parezca "Inteligente".
-    function generateLocalDescription(name, words) {
-        const traits = words.split(/[ ,]+/).filter(w => w.length > 2);
-        const trait = traits.length > 0 ? traits[Math.floor(Math.random() * traits.length)] : "único"; // Palabra clave del usuario
-
-        // Plantillas Categorizadas para variar el "Sarcasmo"
-        const templates = [
-            // Pasivo Agresivo
-            `Por su impresionante capacidad de ser ${trait} y creer que nadie se da cuenta.`,
-            `Por llevar el concepto de ser ${trait} a niveles que la ciencia no puede explicar.`,
-            `Por hacer que ser ${trait} parezca un deporte olímpico (y ganar el oro).`,
-            `Por esa vibra de ${trait} que, honestamente, ya es parte de su marca personal.`,
-
-            // Sarcasmo Puro
-            `¿${trait}? Sí, claro. Digamos que es su "talento especial".`,
-            `Reconocimiento por intentar no ser ${trait} este año (y fallar estrepitosamente).`,
-            `Por ser consistentemente ${trait} incluso en días festivos. ¡Qué dedicación!`,
-
-            // Absurdo
-            `Por sobrevivir ${getChristmasYear()} siendo tan ${trait} sin recibir una sola multa.`,
-            `Porque el horóscopo dijo que este año sería ${trait} y vaya que cumplió.`,
-            `Por convertir ser ${trait} en todo un estilo de vida.`,
-
-            // Específicos Navideños
-            `Por pedir regalo cuando lo único que ofreció fue ser ${trait}.`,
-            `Por ser ${trait}, incluso más que el Grinch en lunes por la mañana.`
-        ];
-
-        return templates[Math.floor(Math.random() * templates.length)];
-    }
-
     // Print & Close & Regenerate & PDF Download
     document.getElementById('print-btn').addEventListener('click', () => {
         window.print();
     });
 
     // Descargar PDF
-    document.getElementById('download-pdf-btn').addEventListener('click', async () => {
-        const element = document.getElementById('printable-cert');
-        const recipientName = document.getElementById('cert-name').textContent || 'Certificado';
-
-        // Mostrar feedback
-        const btn = document.getElementById('download-pdf-btn');
-        const originalText = btn.innerHTML;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando PDF...';
-        btn.disabled = true;
-
-        // Guardar estilos originales
-        const originalStyles = element.style.cssText;
-
-        // Aplicar estilos temporales para maximizar el tamaño
-        element.style.width = '10.5in';
-        element.style.height = '8in';
-        element.style.maxWidth = 'none';
-        element.style.maxHeight = 'none';
-        element.style.margin = '0';
-
-        // Pequeña espera para que los estilos se apliquen
-        await new Promise(resolve => setTimeout(resolve, 100));
-
-        const opt = {
-            margin: 0.25,
-            filename: `Certificado_${recipientName.replace(/\s+/g, '_')}.pdf`,
-            image: { type: 'jpeg', quality: 0.95 },
-            html2canvas: {
-                scale: 2,
-                useCORS: true,
-                logging: false
-            },
-            jsPDF: {
-                unit: 'in',
-                format: 'letter',
-                orientation: 'landscape'
-            }
-        };
-
-        try {
-            await html2pdf().set(opt).from(element).save();
-        } finally {
-            // Restaurar estilos originales
-            element.style.cssText = originalStyles;
-            btn.innerHTML = originalText;
-            btn.disabled = false;
-        }
+    document.getElementById('download-pdf-btn').addEventListener('click', (e) => {
+        CertCommon.downloadPdf(
+            document.getElementById('printable-cert'),
+            certName.textContent,
+            e.currentTarget
+        );
     });
 
     document.getElementById('close-cert').addEventListener('click', () => {
@@ -881,12 +720,8 @@ document.addEventListener('DOMContentLoaded', () => {
         regenBtn.disabled = true;
 
         try {
-            const newDescription = await generateDescription(currentRecipient, currentWords);
+            const newDescription = await CertCommon.getPhrase(currentRecipient, currentWords);
             certDescription.textContent = `"${newDescription}"`;
-        } catch (error) {
-            console.warn("Regen error:", error);
-            const fallbackText = generateLocalDescription(currentRecipient, currentWords);
-            certDescription.textContent = `"${fallbackText}"`;
         } finally {
             regenBtn.innerHTML = '<i class="fas fa-sync-alt"></i> Regenerar';
             regenBtn.disabled = false;
@@ -897,8 +732,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('edit-tags-btn').addEventListener('click', () => {
         certModal.classList.add('hidden');
         document.body.classList.remove('modal-open');
-        // Enfocar el campo de características de donde vino el certificado
-        activeWordsInput.focus();
+        // Enfocar el campo de características para que el usuario edite
+        descInput.focus();
     });
 
     // Añadir clase modal-open cuando se muestra el certificado
