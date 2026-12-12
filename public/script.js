@@ -151,6 +151,16 @@ document.addEventListener('DOMContentLoaded', () => {
         displayLinks(matches);
     }
 
+    // Dominio público para compartir. Las URLs propias de cada despliegue de Vercel
+    // (amigo-secreto11-xxxx-....vercel.app) piden iniciar sesión, así que en Vercel
+    // los links siempre apuntan al dominio de producción. En local se usa el actual.
+    const PUBLIC_ORIGIN = 'https://amigo-secreto11.vercel.app';
+    function getShareOrigin() {
+        return window.location.hostname.endsWith('.vercel.app')
+            ? PUBLIC_ORIGIN
+            : window.location.origin;
+    }
+
     function displayLinks(matches) {
         resultsArea.classList.remove('hidden');
         linksList.innerHTML = '';
@@ -158,7 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         matches.forEach(match => {
             const token = generateToken(match);
-            const link = `${window.location.origin}${window.location.pathname}?token=${token}`;
+            const link = `${getShareOrigin()}${window.location.pathname}?token=${token}`;
             const encodedMsg = encodeURIComponent(`Hola ${match.giver}! 🎄\nAquí tienes tu link para descubrir tu Amigo Secreto:\n${link}\n\n¡No le digas a nadie! 🤫`);
             const waLink = `https://wa.me/?text=${encodedMsg}`;
 
@@ -233,13 +243,28 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- TOKEN LOGIC ---
     function generateToken(matchData) {
         // matchData = { giver: "A", receiver: "B" }
+        // Base64 "URL-safe" sobre UTF-8: sin "+", "/" ni "=" que se rompen en la URL
+        // (un "+" se lee como espacio) y admite tildes, ñ y emojis en los nombres.
         const payload = JSON.stringify(matchData);
-        return btoa(payload);
+        const bytes = new TextEncoder().encode(payload);
+        const binary = Array.from(bytes, b => String.fromCharCode(b)).join('');
+        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
     function decodeToken(token) {
         try {
-            const payload = atob(token);
+            // Acepta tokens nuevos (URL-safe) y antiguos (btoa normal, donde el "+"
+            // pudo llegar convertido en espacio)
+            let b64 = token.replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/');
+            b64 += '='.repeat((4 - (b64.length % 4)) % 4);
+            const binary = atob(b64);
+            const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+            let payload;
+            try {
+                payload = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+            } catch (e) {
+                payload = binary; // Token antiguo con nombres en Latin-1 (ej. "José")
+            }
             return JSON.parse(payload);
         } catch (e) {
             return null;
